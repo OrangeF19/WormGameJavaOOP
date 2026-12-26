@@ -1,0 +1,16 @@
+# Compiled class files & Maven/Gradle builds
+*.class
+target/
+build/
+out/
+dist/
+.tools/
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+
+# Local secrets / API keys
+.env
+*.local
