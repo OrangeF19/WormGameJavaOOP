@@ -43,6 +43,8 @@ public class ConsoleView {
         out.println("First worm to push its head through the finish line wins!");
         out.println("Before rolling you may bet a Daisy (window 1) or Strawberry");
         out.println("(window 2) token on the worm you think reaches that window first.");
+        out.println("A correct Daisy bet adds a white Daisy block (length 1) to your worm;");
+        out.println("a correct Strawberry bet adds a white Strawberry block (length 2).");
         out.println("(Console view shows all positions; the JavaFX view uses the soil lid.)");
         out.println();
     }
@@ -157,9 +159,20 @@ public class ConsoleView {
                         + player.getName() + "!");
             }
             for (BetResult bet : result.getBetResults()) {
-                out.println("  Bet: " + bet.getBettor().getName() + "'s "
-                        + bet.getToken().getDisplayName() + " on " + bet.getPredicted().getName()
-                        + (bet.isCorrect() ? " -> CORRECT (+1 bonus point)" : " -> missed"));
+                StringBuilder line = new StringBuilder("  Bet: ")
+                        .append(bet.getBettor().getName()).append("'s ")
+                        .append(bet.getToken().getDisplayName()).append(" on ")
+                        .append(bet.getPredicted().getName())
+                        .append(bet.isCorrect() ? " -> CORRECT (+1 bonus point" : " -> missed");
+                if (bet.isCorrect() && bet.getRewardSegment() != null) {
+                    line.append(", white ").append(bet.getToken().getDisplayName())
+                            .append(" block (").append(bet.getRewardSegment().getLength())
+                            .append(") added");
+                }
+                if (bet.isCorrect()) {
+                    line.append(")");
+                }
+                out.println(line);
             }
         }
         if (result.isSupplyExhausted()) {
@@ -173,7 +186,14 @@ public class ConsoleView {
             }
             out.println("  All segment piles are empty! Farthest worm(s) win: " + winners + ".");
         } else if (result.isWin()) {
-            out.println("  " + player.getName() + " reached the finish line!");
+            StringBuilder names = new StringBuilder();
+            for (Player winner : result.getWinners()) {
+                if (names.length() > 0) {
+                    names.append(", ");
+                }
+                names.append(winner.getName());
+            }
+            out.println("  " + names + " reached the finish line!");
         }
     }
 
@@ -186,7 +206,7 @@ public class ConsoleView {
             Worm worm = player.getWorm();
             StringBuilder segments = new StringBuilder();
             for (WormSegment segment : worm.getSegments()) {
-                segments.append('[').append(segment.getColor().getSymbol())
+                segments.append('[').append(segment.getSymbol())
                         .append(segment.getLength()).append(']');
             }
             if (segments.length() == 0) {

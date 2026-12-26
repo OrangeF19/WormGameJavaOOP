@@ -151,32 +151,43 @@ public class Game {
         WormSegment segment = drawn.get();
         rolledColor = segment.getColor();
         worm.addSegment(segment);
-        int toPosition = worm.getHeadPosition();
 
         List<Integer> newlyResolvedWindows = new ArrayList<>();
         List<BetResult> betResults = new ArrayList<>();
-        for (int i = 0; i < track.getWindowCount(); i++) {
-            if (!windowResolved[i] && track.isWindowReached(i, toPosition)) {
-                windowResolved[i] = true;
-                newlyResolvedWindows.add(i);
-                for (Bet bet : bets) {
-                    if (!bet.isResolved() && bet.getWindowIndex() == i) {
-                        bet.resolve(current);
-                        if (bet.isCorrect()) {
-                            bet.getBettor().addBonusPoint();
-                        }
-                        betResults.add(new BetResult(
-                                bet.getBettor(), bet.getToken(), bet.getTarget(),
-                                current, bet.isCorrect(), bet.getWindowPosition()));
-                    }
+
+        // Resolve viewing windows. The first worm at or past an unresolved window
+        // resolves it; correct bets award special blocks, which may push a worm
+        // past a later window in the same roll.
+        boolean resolvedAny = true;
+        while (resolvedAny) {
+            resolvedAny = false;
+            for (int i = 0; i < track.getWindowCount(); i++) {
+                if (windowResolved[i]) {
+                    continue;
                 }
+                Player firstAtWindow = findFirstAtWindow(i);
+                if (firstAtWindow != null) {
+                    windowResolved[i] = true;
+                    newlyResolvedWindows.add(i);
+                    resolveBetsForWindow(i, firstAtWindow, betResults);
+                    resolvedAny = true;
+                }
+            }
+        }
+
+        int toPosition = worm.getHeadPosition();
+
+        List<Player> finishers = new ArrayList<>();
+        for (Player player : players) {
+            if (track.isFinishReached(player.getWorm().getHeadPosition())) {
+                finishers.add(player);
             }
         }
 
         List<Player> turnWinners;
         boolean supplyExhausted = false;
-        if (track.isFinishReached(toPosition)) {
-            winners = Collections.unmodifiableList(new ArrayList<>(List.of(current)));
+        if (!finishers.isEmpty()) {
+            winners = Collections.unmodifiableList(finishers);
             phase = GamePhase.FINISHED;
             turnWinners = winners;
         } else if (segmentPool.isExhausted()) {
@@ -194,6 +205,48 @@ public class Game {
                 newlyResolvedWindows, betResults, turnWinners, supplyExhausted);
         history.add(result);
         return result;
+    }
+
+    /**
+     * Finds the worm that is farthest at or past the given window, or null if
+     * no worm has reached it yet.
+     */
+    private Player findFirstAtWindow(int windowIndex) {
+        int windowPosition = track.getWindowPosition(windowIndex);
+        Player first = null;
+        int bestHead = -1;
+        for (Player player : players) {
+            int head = player.getWorm().getHeadPosition();
+            if (head >= windowPosition && head > bestHead) {
+                first = player;
+                bestHead = head;
+            }
+        }
+        return first;
+    }
+
+    /**
+     * Resolves all unresolved bets on the given window and awards correct
+     * bettors their special white pattern block.
+     */
+    private void resolveBetsForWindow(int windowIndex, Player firstPlayer,
+                                      List<BetResult> betResults) {
+        for (Bet bet : bets) {
+            if (bet.isResolved() || bet.getWindowIndex() != windowIndex) {
+                continue;
+            }
+            bet.resolve(firstPlayer);
+            WormSegment reward = null;
+            if (bet.isCorrect()) {
+                bet.getBettor().addBonusPoint();
+                reward = WormSegment.special(
+                        bet.getToken().getRewardPattern(), bet.getToken().getRewardLength());
+                bet.getBettor().getWorm().addSegment(reward);
+            }
+            betResults.add(new BetResult(
+                    bet.getBettor(), bet.getToken(), bet.getTarget(),
+                    firstPlayer, bet.isCorrect(), bet.getWindowPosition(), reward));
+        }
     }
 
     /**

@@ -11,6 +11,7 @@ import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -124,7 +125,7 @@ class GameTest {
     @Test
     void emptyRolledColorIsRerolled() {
         Map<WormColor, List<Integer>> distribution = new EnumMap<>(WormColor.class);
-        distribution.put(WormColor.YELLOW, List.of(7, 1));
+        distribution.put(WormColor.YELLOW, List.of(7, 7));
         SegmentPool pool = new SegmentPool(distribution, new Random(1));
         Game game = newStartedGameWithPool(trackWithoutWindows(30),
                 new ScriptedDie(WormColor.BLUE, WormColor.YELLOW), pool, 2);
@@ -338,8 +339,8 @@ class GameTest {
         Worm p1 = game.getPlayers().get(0).getWorm();
         assertEquals(4, p1.getHeadPosition());
         assertEquals(2, p1.getSegmentCount());
-        assertEquals(WormColor.BLUE, p1.getSegments().get(0).getColor());
-        assertEquals(WormColor.GREEN, p1.getSegments().get(1).getColor());
+        assertEquals(WormColor.GREEN, p1.getSegments().get(0).getColor());
+        assertEquals(WormColor.BLUE, p1.getSegments().get(1).getColor());
         assertEquals(5, game.getPlayers().get(1).getWorm().getHeadPosition());
     }
 
@@ -452,7 +453,7 @@ class GameTest {
     }
 
     @Test
-    void correctBetAwardsBonusPoint() {
+    void correctBetAwardsBonusPointAndWhiteDaisyBlock() {
         Game game = newStartedGame(new Track(30, List.of(2, 10)),
                 new ScriptedDie(WormColor.YELLOW), 2);
         Player alice = game.getPlayers().get(0);
@@ -472,6 +473,98 @@ class GameTest {
         assertEquals(1, alice.getBonusPoints());
         assertTrue(game.getBets().get(0).isResolved());
         assertTrue(game.getBets().get(0).isCorrect());
+
+        WormSegment reward = betResult.getRewardSegment();
+        assertNotNull(reward);
+        assertEquals(SegmentPattern.DAISY, reward.getPattern());
+        assertEquals(1, reward.getLength());
+        assertNull(reward.getColor());
+        assertEquals(3, alice.getWorm().getHeadPosition());
+        assertEquals(2, alice.getWorm().getSegmentCount());
+        assertEquals(SegmentPattern.DAISY, alice.getWorm().getNewestSegment().getPattern());
+    }
+
+    @Test
+    void winningStrawberryBetAddsWhiteStrawberryBlockOfLengthTwo() {
+        Game game = newStartedGame(new Track(30, List.of(2, 4)),
+                new ScriptedDie(WormColor.YELLOW, WormColor.YELLOW, WormColor.YELLOW), 2);
+        Player alice = game.getPlayers().get(0);
+        game.placeBet(BetToken.STRAWBERRY, alice);
+
+        TurnResult first = game.roll(); // P1: 2 -> window 2 (index 0), no strawberry bets
+        assertEquals(List.of(0), first.getResolvedWindowIndices());
+        assertTrue(first.getBetResults().isEmpty());
+        assertTrue(game.isWindowResolved(0));
+        assertFalse(game.isWindowResolved(1));
+
+        game.roll(); // P2: 2
+        TurnResult third = game.roll(); // P1: 4 -> window 4 (index 1)
+
+        assertEquals(List.of(1), third.getResolvedWindowIndices());
+        assertEquals(1, third.getBetResults().size());
+        BetResult betResult = third.getBetResults().get(0);
+        assertTrue(betResult.isCorrect());
+        assertEquals(BetToken.STRAWBERRY, betResult.getToken());
+        assertEquals(1, alice.getBonusPoints());
+
+        WormSegment reward = betResult.getRewardSegment();
+        assertNotNull(reward);
+        assertEquals(SegmentPattern.STRAWBERRY, reward.getPattern());
+        assertEquals(2, reward.getLength());
+        assertNull(reward.getColor());
+        assertEquals(6, alice.getWorm().getHeadPosition());
+        assertEquals(SegmentPattern.STRAWBERRY, alice.getWorm().getNewestSegment().getPattern());
+    }
+
+    @Test
+    void rewardBlockGoesToTheBettorNotThePredictedWorm() {
+        Map<WormColor, List<Integer>> distribution = new EnumMap<>(WormColor.class);
+        distribution.put(WormColor.BLUE, List.of(1, 1));
+        distribution.put(WormColor.YELLOW, List.of(2, 2));
+        SegmentPool pool = new SegmentPool(distribution, new Random(1));
+        Game game = newStartedGameWithPool(new Track(30, List.of(2, 10)),
+                new ScriptedDie(WormColor.BLUE, WormColor.YELLOW), pool, 2);
+        Player alice = game.getPlayers().get(0);
+        Player bob = game.getPlayers().get(1);
+        game.placeBet(BetToken.DAISY, bob);
+
+        game.roll(); // P1: BLUE 1 -> head 1
+        TurnResult result = game.roll(); // P2: YELLOW 2 -> head 2, first to window 2
+
+        assertEquals(1, result.getBetResults().size());
+        BetResult betResult = result.getBetResults().get(0);
+        assertTrue(betResult.isCorrect());
+        assertSame(alice, betResult.getBettor());
+        assertSame(bob, betResult.getPredicted());
+        assertSame(bob, betResult.getActualFirst());
+        assertNotNull(betResult.getRewardSegment());
+
+        // Alice (bettor) gets the Daisy block, not Bob (the winning worm).
+        assertEquals(2, alice.getWorm().getHeadPosition());
+        assertEquals(2, alice.getWorm().getSegmentCount());
+        assertEquals(SegmentPattern.DAISY, alice.getWorm().getNewestSegment().getPattern());
+        assertEquals(2, bob.getWorm().getHeadPosition());
+        assertEquals(1, bob.getWorm().getSegmentCount());
+    }
+
+    @Test
+    void rewardBlockCanPushBettorThroughFinishLineToWin() {
+        Map<WormColor, List<Integer>> distribution = new EnumMap<>(WormColor.class);
+        distribution.put(WormColor.BLUE, List.of(1, 1));
+        SegmentPool pool = new SegmentPool(distribution, new Random(1));
+        Game game = newStartedGameWithPool(new Track(2, List.of(1)),
+                new ScriptedDie(WormColor.BLUE), pool, 2);
+        Player alice = game.getPlayers().get(0);
+        game.placeBet(BetToken.DAISY, alice);
+
+        TurnResult result = game.roll(); // BLUE 1 -> window 1 -> Daisy block 1 -> head 2 = finish
+
+        assertTrue(result.isWin());
+        assertFalse(result.isSupplyExhausted());
+        assertEquals(List.of(alice), result.getWinners());
+        assertTrue(game.isFinished());
+        assertEquals(2, alice.getWorm().getHeadPosition());
+        assertEquals(SegmentPattern.DAISY, alice.getWorm().getNewestSegment().getPattern());
     }
 
     @Test
@@ -538,29 +631,6 @@ class GameTest {
         assertTrue(second.getBetResults().isEmpty());
         assertEquals(1, alice.getBonusPoints());
         assertEquals(0, bob.getBonusPoints());
-    }
-
-    @Test
-    void strawberryBetResolvesAtSecondWindow() {
-        Game game = newStartedGame(new Track(30, List.of(2, 4)),
-                new ScriptedDie(WormColor.YELLOW, WormColor.YELLOW, WormColor.YELLOW), 2);
-        Player alice = game.getPlayers().get(0);
-        game.placeBet(BetToken.STRAWBERRY, alice);
-
-        TurnResult first = game.roll(); // P1: 2 -> window 2 (index 0), no strawberry bets
-        assertEquals(List.of(0), first.getResolvedWindowIndices());
-        assertTrue(first.getBetResults().isEmpty());
-        assertTrue(game.isWindowResolved(0));
-        assertFalse(game.isWindowResolved(1));
-
-        game.roll(); // P2: 2
-        TurnResult third = game.roll(); // P1: 4 -> window 4 (index 1)
-
-        assertEquals(List.of(1), third.getResolvedWindowIndices());
-        assertEquals(1, third.getBetResults().size());
-        assertTrue(third.getBetResults().get(0).isCorrect());
-        assertEquals(BetToken.STRAWBERRY, third.getBetResults().get(0).getToken());
-        assertEquals(1, alice.getBonusPoints());
     }
 
     @Test

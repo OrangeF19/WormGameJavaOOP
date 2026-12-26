@@ -13,4 +13,12 @@ class BetTokenTest {
         assertEquals("Strawberry", BetToken.STRAWBERRY.getDisplayName());
         assertEquals(1, BetToken.STRAWBERRY.getWindowIndex());
     }
+
+    @Test
+    void tokensDefineTheirWhiteRewardBlocks() {
+        assertEquals(SegmentPattern.DAISY, BetToken.DAISY.getRewardPattern());
+        assertEquals(1, BetToken.DAISY.getRewardLength());
+        assertEquals(SegmentPattern.STRAWBERRY, BetToken.STRAWBERRY.getRewardPattern());
+        assertEquals(2, BetToken.STRAWBERRY.getRewardLength());
+    }
 }

@@ -2,6 +2,7 @@ package com.wurm.view;
 
 import com.wurm.model.Game;
 import com.wurm.model.Player;
+import com.wurm.model.SegmentPattern;
 import com.wurm.model.Track;
 import com.wurm.model.Worm;
 import com.wurm.model.WormSegment;
@@ -133,6 +134,16 @@ public class BoardView extends StackPane {
             return;
         }
         node.rebuild(true, onFinished);
+    }
+
+    /**
+     * Rebuilds every worm node from the model without animation (used after
+     * bet reward blocks are added to worms).
+     */
+    public void syncWorms() {
+        for (WormNode node : wormNodes.values()) {
+            node.rebuild(false, null);
+        }
     }
 
     /**
@@ -439,7 +450,7 @@ public class BoardView extends StackPane {
             setMouseTransparent(true);
         }
 
-        void rebuild(boolean animateLast, Runnable onFinished) {
+        void rebuild(boolean animateNewest, Runnable onFinished) {
             getChildren().clear();
             Worm worm = player.getWorm();
             List<WormSegment> segments = worm.getSegments();
@@ -449,8 +460,8 @@ public class BoardView extends StackPane {
             int clampedHead = Math.min(worm.getHeadPosition(), finishLine);
             Group headGroup = createHead(clampedHead * unit);
 
-            Node animatedNode = null;
-            double animatedPixels = 0;
+            Group pushGroup = null;
+            double pushPixels = 0;
 
             for (int i = 0; i < segments.size(); i++) {
                 WormSegment segment = segments.get(i);
@@ -463,40 +474,110 @@ public class BoardView extends StackPane {
 
                 double x = startUnits * unit;
                 double width = (endUnits - startUnits) * unit;
-                Rectangle rect = new Rectangle(x + 1, -BODY_HEIGHT / 2,
-                        Math.max(4, width - 2), BODY_HEIGHT);
-                rect.setArcWidth(10);
-                rect.setArcHeight(10);
+                Node segmentNode = createSegmentNode(segment, x, width);
+                boolean isNewest = i == 0; // segments are stored newest first (at the back)
+                if (animateNewest && isNewest) {
+                    // The new block stays at the back; previous blocks + head slide forward.
+                    getChildren().add(segmentNode);
+                    pushPixels = width;
+                    pushGroup = new Group();
+                } else if (pushGroup != null) {
+                    pushGroup.getChildren().add(segmentNode);
+                } else {
+                    getChildren().add(segmentNode);
+                }
+            }
+
+            if (pushGroup != null) {
+                pushGroup.getChildren().add(headGroup);
+                pushGroup.setTranslateX(-pushPixels);
+                getChildren().add(pushGroup);
+                AnimationHelper.pushWorm(pushGroup, pushPixels, onFinished);
+            } else {
+                getChildren().add(headGroup);
+                if (onFinished != null) {
+                    onFinished.run();
+                }
+            }
+        }
+
+        private Node createSegmentNode(WormSegment segment, double x, double width) {
+            boolean special = segment.isSpecial();
+            Rectangle rect = new Rectangle(x + 1, -BODY_HEIGHT / 2,
+                    Math.max(4, width - 2), BODY_HEIGHT);
+            rect.setArcWidth(10);
+            rect.setArcHeight(10);
+            if (special) {
+                rect.setFill(Color.WHITE);
+                rect.setStroke(Color.web("#8D6E63"));
+            } else {
                 rect.setFill(UiColors.worm(segment.getColor()));
                 rect.setStroke(UiColors.wormDark(segment.getColor()));
-                rect.setStrokeWidth(1.5);
+            }
+            rect.setStrokeWidth(1.5);
 
+            Group group = new Group(rect);
+            if (special) {
+                double canvasWidth = Math.max(4, width - 2);
+                Canvas pattern = new Canvas(canvasWidth, BODY_HEIGHT);
+                pattern.setLayoutX(x + 1);
+                pattern.setLayoutY(-BODY_HEIGHT / 2);
+                drawPattern(pattern.getGraphicsContext2D(), segment.getPattern(),
+                        canvasWidth, BODY_HEIGHT);
+                group.getChildren().add(pattern);
+            } else {
                 Text lengthText = new Text(String.valueOf(segment.getLength()));
                 lengthText.setFont(Font.font("Segoe UI", FontWeight.BOLD, 11));
                 lengthText.setFill(UiColors.contrastText(segment.getColor()));
                 lengthText.setLayoutX(x + width / 2 - lengthText.getLayoutBounds().getWidth() / 2);
                 lengthText.setLayoutY(4);
-
-                boolean isLast = i == segments.size() - 1;
-                if (animateLast && isLast) {
-                    double pixels = width;
-                    Group pushGroup = new Group(rect, lengthText, headGroup);
-                    pushGroup.setTranslateX(-pixels);
-                    getChildren().add(pushGroup);
-                    animatedNode = pushGroup;
-                    animatedPixels = pixels;
-                } else {
-                    getChildren().addAll(rect, lengthText);
-                }
+                group.getChildren().add(lengthText);
             }
+            return group;
+        }
 
-            if (animatedNode == null) {
-                getChildren().add(headGroup);
-                if (onFinished != null) {
-                    onFinished.run();
+        private void drawPattern(GraphicsContext g, SegmentPattern pattern,
+                                 double width, double height) {
+            double cx = width / 2;
+            double cy = height / 2;
+            double scale = Math.min(1.3, Math.max(0.8, Math.min(width, height) / 16.0));
+
+            if (pattern == SegmentPattern.DAISY) {
+                double orbit = 4.2 * scale;
+                double petalRadius = 3.0 * scale;
+                g.setFill(Color.web("#FFD54F"));
+                g.setStroke(Color.web("#F9A825"));
+                g.setLineWidth(1.1);
+                for (int k = 0; k < 5; k++) {
+                    double angle = Math.toRadians(k * 72 - 90);
+                    double px = cx + Math.cos(angle) * orbit;
+                    double py = cy + Math.sin(angle) * orbit;
+                    g.fillOval(px - petalRadius, py - petalRadius,
+                            petalRadius * 2, petalRadius * 2);
+                    g.strokeOval(px - petalRadius, py - petalRadius,
+                            petalRadius * 2, petalRadius * 2);
                 }
-            } else {
-                AnimationHelper.pushWorm(animatedNode, animatedPixels, onFinished);
+                double centerRadius = 2.6 * scale;
+                g.setFill(Color.web("#FB8C00"));
+                g.fillOval(cx - centerRadius, cy - centerRadius,
+                        centerRadius * 2, centerRadius * 2);
+            } else if (pattern == SegmentPattern.STRAWBERRY) {
+                // green leaves
+                g.setFill(Color.web("#43A047"));
+                g.fillOval(cx - 5 * scale, cy - 7.5 * scale, 10 * scale, 4.5 * scale);
+                g.fillOval(cx - 2.2 * scale, cy - 9 * scale, 4.4 * scale, 4.5 * scale);
+                // red berry
+                g.setFill(Color.web("#E53935"));
+                g.setStroke(Color.web("#B71C1C"));
+                g.setLineWidth(1.0);
+                g.fillOval(cx - 4.5 * scale, cy - 3.5 * scale, 9 * scale, 10 * scale);
+                g.strokeOval(cx - 4.5 * scale, cy - 3.5 * scale, 9 * scale, 10 * scale);
+                // yellow seeds
+                g.setFill(Color.web("#FFEB3B"));
+                double seed = 1.5 * scale;
+                g.fillOval(cx - 2 * scale, cy, seed, seed);
+                g.fillOval(cx + 0.8 * scale, cy + 1.8 * scale, seed, seed);
+                g.fillOval(cx - 1 * scale, cy + 3.4 * scale, seed, seed);
             }
         }
 

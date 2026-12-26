@@ -6,9 +6,10 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * A worm growing along its lane. Segments are stored from tail to head, so the
- * newest segment (added behind the head) is the last element of the list. The
- * head position equals the sum of all segment lengths.
+ * A worm growing along its lane. Segments are stored from back to front: the
+ * newest segment (added behind the previous block) is the first element, and
+ * the oldest segment (closest to the head) is the last. The head position
+ * equals the sum of all segment lengths.
  */
 public class Worm {
     private final List<WormSegment> segments = new ArrayList<>();
@@ -25,10 +26,11 @@ public class Worm {
     }
 
     /**
-     * Adds a segment behind the head and pushes the head forward by its length.
+     * Adds a segment behind the previous blocks and pushes the head forward by
+     * its length.
      */
     public void addSegment(WormSegment segment) {
-        segments.add(Objects.requireNonNull(segment, "segment must not be null"));
+        segments.add(0, Objects.requireNonNull(segment, "segment must not be null"));
     }
 
     public List<WormSegment> getSegments() {
@@ -44,11 +46,11 @@ public class Worm {
     }
 
     /**
-     * The most recently added segment (closest to the head), or null if the
+     * The most recently added segment (the block at the back), or null if the
      * worm has no segments yet.
      */
     public WormSegment getNewestSegment() {
-        return segments.isEmpty() ? null : segments.get(segments.size() - 1);
+        return segments.isEmpty() ? null : segments.get(0);
     }
 
     @Override

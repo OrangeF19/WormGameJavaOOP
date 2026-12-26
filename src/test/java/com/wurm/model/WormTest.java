@@ -44,7 +44,7 @@ class WormTest {
     }
 
     @Test
-    void segmentsKeepInsertionOrderTailToHead() {
+    void newSegmentsAreAddedBehindPreviousBlocks() {
         Worm worm = new Worm();
         WormSegment first = new WormSegment(WormColor.YELLOW, 2);
         WormSegment second = new WormSegment(WormColor.RED, 5);
@@ -53,8 +53,8 @@ class WormTest {
 
         List<WormSegment> segments = worm.getSegments();
         assertEquals(2, segments.size());
-        assertSame(first, segments.get(0));
-        assertSame(second, segments.get(1));
+        assertSame(second, segments.get(0));
+        assertSame(first, segments.get(1));
         assertSame(second, worm.getNewestSegment());
     }
 

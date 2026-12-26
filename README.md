@@ -23,9 +23,9 @@ Java 21 + JavaFX 21 (MVC) simulation of the children's board game
   `P * (L - 1) + 1`. If below that threshold, random segments (random color,
   length 1–6) are added until the threshold is met, then each pile is shuffled.
   This guarantees a winner can always be produced.
-- **Growing**: the drawn segment is inserted behind the worm's head, so the
-  head position increases by that segment's length (head position = sum of all
-  segment lengths).
+- **Growing**: the drawn segment is added **behind the previous blocks** (at
+  the back of the worm), pushing the head forward by that segment's length
+  (head position = sum of all segment lengths).
 - **Empty pile rule**: if a player rolls a color whose pile is empty, the die
   is re-rolled from the remaining non-empty colors.
 - **Exhausted supply fallback**: if **all** piles are empty before any worm
@@ -40,8 +40,14 @@ Java 21 + JavaFX 21 (MVC) simulation of the children's board game
 - **Betting tokens (bonus feature)**: each player starts with a **Daisy**
   token (first window) and a **Strawberry** token (second window). Before
   rolling, a player may place an unused token on any worm lane. When the first
-  worm reaches that window, each correct bettor gains **+1 bonus point**.
-  Betting is optional and bonus points do not affect who wins the race.
+  worm reaches that window, each correct bettor gains **+1 bonus point** and a
+  special **white pattern block** added to the bettor's own worm:
+  - Daisy bet → white **Daisy** block, length **1**
+  - Strawberry bet → white **Strawberry** block, length **2**
+
+  Betting is optional; bonus points do not affect who wins the race, but the
+  reward block increases the bettor's head position (and can even push the
+  bettor through the finish line).
 - **Segment supply**: finite per color (random 4–10 blocks each, lengths 1–6);
   empty colors are re-rolled; if all piles are empty, the farthest worm(s) win
   immediately.
@@ -56,9 +62,10 @@ src/main/java/com/wurm/
 ├── ConsoleMain.java              console entry point
 ├── model/                        pure Java, no JavaFX imports
 │   ├── WormColor.java            six die colors (no length)
-│   ├── WormSegment.java          color + explicit length block
+│   ├── WormSegment.java          color + explicit length block (or white pattern block)
+│   ├── SegmentPattern.java       NONE / DAISY / STRAWBERRY reward block patterns
 │   ├── SegmentPool.java          shuffled per-color piles (4–10 blocks, lengths 1–6), minimum-supply check, draw + counts
-│   ├── Worm.java                 segments tail→head, headPosition = sum
+│   ├── Worm.java                 newest block at the back, headPosition = sum
 │   ├── Track.java                finishLine 30, windows [10, 20]
 │   ├── Die.java                  color die abstraction
 │   ├── ColorDie.java             six-sided color die (testable via Random)

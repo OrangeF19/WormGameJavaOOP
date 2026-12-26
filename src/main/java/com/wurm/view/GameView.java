@@ -7,6 +7,7 @@ import com.wurm.model.Game;
 import com.wurm.model.Player;
 import com.wurm.model.TurnResult;
 import com.wurm.model.WormColor;
+import com.wurm.model.WormSegment;
 import javafx.animation.PauseTransition;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -317,6 +318,7 @@ public class GameView extends StackPane {
 
     private void finishTurn(TurnResult result) {
         statusLabel.setText(describe(result));
+        board.syncWorms();
         board.refreshDecor();
         if (result.isWin()) {
             SoundEffects.playGameWin();
@@ -362,6 +364,13 @@ public class GameView extends StackPane {
                         .append(bet.getPredicted().getName()).append(": ");
                 if (bet.isCorrect()) {
                     sb.append("correct! +1 bonus point");
+                    WormSegment reward = bet.getRewardSegment();
+                    if (reward != null) {
+                        sb.append(", white ").append(bet.getToken().getDisplayName())
+                                .append(" block (").append(reward.getLength())
+                                .append(") added to ")
+                                .append(bet.getBettor().getName()).append("'s worm");
+                    }
                 } else {
                     sb.append("missed");
                 }
@@ -380,8 +389,18 @@ public class GameView extends StackPane {
             }
             sb.append(".");
         } else if (result.isWin()) {
-            sb.append("\n").append(result.getPlayer().getName())
-                    .append("'s worm breaks through the finish line!");
+            List<Player> winners = result.getWinners();
+            StringBuilder names = new StringBuilder();
+            for (int i = 0; i < winners.size(); i++) {
+                if (i > 0) {
+                    names.append(i == winners.size() - 1 ? " and " : ", ");
+                }
+                names.append(winners.get(i).getName());
+            }
+            sb.append("\n").append(names)
+                    .append(winners.size() == 1
+                            ? "'s worm breaks through the finish line!"
+                            : "' worms break through the finish line!");
         }
         return sb.toString();
     }

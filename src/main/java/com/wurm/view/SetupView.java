@@ -64,7 +64,9 @@ public class SetupView extends StackPane {
                         + "If all piles are empty, the farthest worm(s) win immediately.\n"
                         + "The soil lid hides the track - peek through the viewing windows at 10 and 20.\n"
                         + "First worm to push its head through space 30 wins! "
-                        + "Optionally bet Daisy/Strawberry tokens on who reaches a window first.");
+                        + "Optionally bet Daisy/Strawberry tokens on who reaches a window first: "
+                        + "a correct bet adds a white Daisy block (length 1) or Strawberry block "
+                        + "(length 2) to your worm.");
         rules.setWrapText(true);
         rules.setTextAlignment(TextAlignment.CENTER);
         rules.setFont(Font.font("Segoe UI", 12));
